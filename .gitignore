@@ -1,0 +1,9 @@
+# Dependencies
+node_modules/
+
+# Secrets / ,env files
+.env
+!.env.example
+
+# Webstorm settings
+.idea/
