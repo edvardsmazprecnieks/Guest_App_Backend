@@ -35,6 +35,7 @@ export const staysTable = pgTable(
 			mode: 'date',
 		}).notNull(),
 		accessAllowed: boolean().notNull().default(true),
+		instructionsId: integer().references(() => instructionsTable.id),
 	},
 	(table) => [
 		check(
