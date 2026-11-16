@@ -22,15 +22,29 @@ export const usersTable = pgTable('users', {
 	type: userTypeEnum('user_type').notNull().default('GUEST'),
 });
 
-export const staysTable = pgTable('stays', {
-	id: integer().primaryKey().generatedAlwaysAsIdentity(),
-	userId: integer()
-		.notNull()
-		.references(() => usersTable.id),
-	arrivalTime: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
-	departureTime: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
-	accessAllowed: boolean().notNull().default(true),
-});
+export const staysTable = pgTable(
+	'stays',
+	{
+		id: integer().primaryKey().generatedAlwaysAsIdentity(),
+		userId: integer()
+			.notNull()
+			.references(() => usersTable.id),
+		arrivalTime: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
+		departureTime: timestamp({
+			withTimezone: true,
+			mode: 'date',
+		}).notNull(),
+		accessAllowed: boolean().notNull().default(true),
+	},
+	(table) => [
+		check(
+			'stay_date_limit',
+			sql`
+				${table.arrivalTime} < ${table.departureTime}
+			`,
+		),
+	],
+);
 
 export const entityTypeEnum = pgEnum('entity_type', [
 	'Thermostat',
@@ -83,6 +97,9 @@ export const auditLogTable = pgTable('audit_log', {
 	entityId: integer()
 		.notNull()
 		.references(() => entityTable.id),
+	guestId: integer()
+		.notNull()
+		.references(() => usersTable.id),
 	result: boolean().notNull(),
 	action: varchar({ length: 255 }).notNull(),
 	timestamp: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
