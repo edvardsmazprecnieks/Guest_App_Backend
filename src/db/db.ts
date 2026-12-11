@@ -6,7 +6,7 @@ if (!database_url) {
 	throw new Error('Database url is not set / is missing');
 }
 
-const db = drizzle({
+export const db = drizzle({
 	connection: {
 		connectionString: database_url,
 	},
