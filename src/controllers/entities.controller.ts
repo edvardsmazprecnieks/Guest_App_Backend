@@ -5,11 +5,14 @@ import {
 } from '../services/entities.service.ts';
 
 export async function listStates(_req: Request, res: Response) {
-	const states = await getAllowedStates();
-
-	res.status(200).json({
-		data: states,
-	});
+	try {
+		const states = await getAllowedStates();
+		res.status(200).json({
+			data: states,
+		});
+	} catch (error) {
+		res.status(502).json({ error: (error as Error).message });
+	}
 }
 
 export async function controlLight(req: Request, res: Response) {
