@@ -1,0 +1,40 @@
+import { db, type DbTransaction } from '../db/db.ts';
+import { instructionsTable } from '../db/schema.ts';
+import { desc, eq } from 'drizzle-orm';
+
+export type AddInstructionsInput = Pick<
+	typeof instructionsTable.$inferInsert,
+	'wifiName' | 'wifiPassword' | 'instructions'
+>;
+
+export async function findLastUsedInstructions() {
+	return db
+		.select()
+		.from(instructionsTable)
+		.orderBy(desc(instructionsTable.lastAppliedOrCreated))
+		.limit(1);
+}
+
+export async function findInstructionsById(instructionsId: number) {
+	return db
+		.select()
+		.from(instructionsTable)
+		.where(eq(instructionsTable.id, instructionsId))
+		.limit(1);
+}
+
+export async function addInstructions(
+	database: typeof db | DbTransaction,
+	input: AddInstructionsInput,
+) {
+	const [instructions] = await database
+		.insert(instructionsTable)
+		.values({
+			wifiName: input.wifiName,
+			wifiPassword: input.wifiPassword,
+			instructions: input.instructions,
+		})
+		.returning({ id: instructionsTable.id });
+
+	return instructions.id;
+}
