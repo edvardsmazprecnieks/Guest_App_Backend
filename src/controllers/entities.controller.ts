@@ -1,14 +1,26 @@
 import type { Request, Response } from 'express';
 import {
-	getAllowedStates,
+	getAllowedEntities,
+	getEntityByHaId,
 	setLightState,
 } from '../services/entities.service.ts';
 
 export async function listStates(_req: Request, res: Response) {
 	try {
-		const states = await getAllowedStates();
+		const states = await getAllowedEntities();
 		res.status(200).json({
 			data: states,
+		});
+	} catch (error) {
+		res.status(502).json({ error: (error as Error).message });
+	}
+}
+
+export async function getEntityState(req: Request, res: Response) {
+	try {
+		const state = await getEntityByHaId(String(req.query.entity));
+		res.status(200).json({
+			data: state,
 		});
 	} catch (error) {
 		res.status(502).json({ error: (error as Error).message });

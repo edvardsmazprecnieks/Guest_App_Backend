@@ -2,11 +2,13 @@ import { Router } from 'express';
 import {
 	listStates,
 	controlLight,
+	getEntityState,
 } from '../controllers/entities.controller.ts';
 
-const router = Router();
+const entitiesRouter = Router();
 
-router.get('/', listStates);
-router.post('/lights', controlLight);
+entitiesRouter.get('/', listStates);
+entitiesRouter.get('/get', getEntityState);
+entitiesRouter.post('/lights', controlLight);
 
-export default router;
+export default entitiesRouter;
