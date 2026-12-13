@@ -10,6 +10,8 @@ import {
 	primaryKey,
 	check,
 	numeric,
+	uuid,
+	index,
 } from 'drizzle-orm/pg-core';
 
 export const userTypeEnum = pgEnum('user_type', ['HOST', 'GUEST']);
@@ -20,6 +22,53 @@ export const usersTable = pgTable('users', {
 	email: varchar({ length: 255 }).notNull().unique(),
 	passwordHash: text(),
 	type: userTypeEnum('user_type').notNull().default('GUEST'),
+});
+
+export const emailLoginCodes = pgTable('email_login_codes', {
+	userId: integer()
+		.notNull()
+		.references(() => usersTable.id)
+		.primaryKey(),
+	id: uuid().notNull().unique(),
+	code: text().notNull(),
+	failedAttempts: integer().notNull().default(0),
+	resendAfter: timestamp({
+		withTimezone: true,
+		mode: 'date',
+	}).notNull(),
+	expiresAt: timestamp({
+		withTimezone: true,
+		mode: 'date',
+	}).notNull(),
+	usedAt: timestamp({
+		withTimezone: true,
+		mode: 'date',
+	}),
+});
+
+export const sessions = pgTable(
+	'sessions',
+	{
+		tokenHash: text().primaryKey(),
+		userId: integer()
+			.notNull()
+			.references(() => usersTable.id, { onDelete: 'cascade' }),
+		idleExpiresAt: timestamp({
+			withTimezone: true,
+			mode: 'date',
+		}).notNull(),
+		expiresAt: timestamp({ withTimezone: true, mode: 'date' }).notNull(),
+	},
+	(table) => [
+		index('sessions_user_id_idx').on(table.userId),
+		index('sessions_expires_idx').on(table.expiresAt),
+	],
+);
+
+export const authRateLimits = pgTable('auth_rate_limits', {
+	key: text().primaryKey(),
+	count: integer().notNull(),
+	expiresAt: timestamp({}),
 });
 
 export const staysTable = pgTable(
@@ -48,9 +97,9 @@ export const staysTable = pgTable(
 );
 
 export const entityTypeEnum = pgEnum('entity_type', [
-	'Thermostat',
-	'Light',
-	'Boolean',
+	'thermostat',
+	'light',
+	'boolean',
 ]);
 
 export const entityTable = pgTable('entity', {
@@ -87,10 +136,12 @@ export const entityStayTable = pgTable(
 
 export const instructionsTable = pgTable('instructions', {
 	id: integer().primaryKey().generatedAlwaysAsIdentity(),
-	name: varchar({ length: 255 }).notNull().unique(),
 	instructions: text(),
 	wifiName: varchar({ length: 255 }),
 	wifiPassword: varchar({ length: 255 }),
+	lastAppliedOrCreated: timestamp({ withTimezone: true, mode: 'date' })
+		.notNull()
+		.defaultNow(),
 });
 
 export const auditLogTable = pgTable('audit_log', {
