@@ -11,3 +11,6 @@ export const db = drizzle({
 		connectionString: database_url,
 	},
 });
+
+type TransactionCallback = Parameters<typeof db.transaction>[0];
+export type DbTransaction = Parameters<TransactionCallback>[0];
