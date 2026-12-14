@@ -77,6 +77,7 @@ export async function assignEntitiesToStay(
 	entityList: number[],
 	stayId: number,
 ) {
+	if (entityList.length === 0) return;
 	const rows = entityList.map((entityId) => ({
 		entityId,
 		stayId,
@@ -117,7 +118,7 @@ export async function createStay(input: CreateStayInput) {
 		const arrivalTime = new Date(input.arrivalTime);
 		const departureTime = new Date(input.departureTime);
 
-		const entityIds = await addMultipleEntities(tx, input.entities);
+		const entityIds = await addMultipleEntities(tx, input.entities ?? []);
 
 		const stay = await addStayToTable(
 			tx,
