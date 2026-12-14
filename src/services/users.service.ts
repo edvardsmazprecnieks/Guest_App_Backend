@@ -7,6 +7,18 @@ export type CreateGuestInput = Pick<
 	'name' | 'email'
 >;
 
+export async function findUserIdByEmail(
+	database: typeof db | DbTransaction,
+	email: string,
+) {
+	const [user] = await database
+		.select({ id: usersTable.id })
+		.from(usersTable)
+		.where(eq(usersTable.email, email))
+		.limit(1);
+	return user.id;
+}
+
 async function findGuestIdByEmail(
 	database: typeof db | DbTransaction,
 	email: string,

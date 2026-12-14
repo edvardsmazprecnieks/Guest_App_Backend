@@ -1,23 +1,65 @@
-import express, { type Express } from 'express';
+import express, { type ErrorRequestHandler, type Express } from 'express';
 import entitiesRouter from './routes/entities.route.ts';
 import stayRouter from './routes/stays.route.ts';
 import cors from 'cors';
 import instructionsRouter from './routes/instructions.route.ts';
+import {
+	noStore,
+	requireAuth,
+	requireSameOrigin,
+} from './middleware/auth.middleware.ts';
+import cookieParser from 'cookie-parser';
+import { authRouter } from './routes/auth.routes.ts';
 
 const app: Express = express();
 
+app.disable('x-powered-by');
+
+const appOrigin = process.env.APP_ORIGIN;
+
+if (!appOrigin) {
+	console.error('APP_ORIGIN not provided in .env');
+}
+
 app.use(
 	cors({
-		origin: 'http://localhost:5173',
+		origin: appOrigin,
 		//	credentials: true,
 	}),
 );
 
-app.use(express.json());
+app.use('/api', requireSameOrigin);
+app.use('/api', express.json({ limit: '8kb' }), cookieParser());
 
 app.use('/api/states', entitiesRouter);
 app.use('/api/stays', stayRouter);
 app.use('/api/instructions', instructionsRouter);
+app.use('/api/auth', authRouter);
+
+app.get('/api/private', noStore, requireAuth, (_req, res) => {
+	res.json({ user: res.locals.user });
+});
+
+const handleError: ErrorRequestHandler = (err, _req, res, next) => {
+	if (res.headersSent) {
+		next(err);
+		return;
+	}
+	res.set('Cache-Control', 'no-store');
+	if (err?.type === 'entity.parse.failed') {
+		res.status(400).json({ error: 'Invalid JSON.' });
+		return;
+	}
+	if (err?.type === 'entity.too.large') {
+		res.status(413).json({ error: 'Request body too large.' });
+		return;
+	}
+	// Don't log arbitrary error objects; DB errors can include query parameters.
+	console.error('Unhandled API error');
+	res.status(500).json({ error: 'Internal server error.' });
+};
+
+app.use(handleError);
 
 app.listen(3000, '127.0.0.1', () => {
 	console.log('Server running at http://localhost:3000');
