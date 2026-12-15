@@ -122,11 +122,13 @@ export async function findDeviceByEntityName(
 	database: typeof db | DbTransaction,
 	entityName: string,
 ) {
-	return database
+	const [entity] = await database
 		.select()
 		.from(entityTable)
 		.where(eq(entityTable.haEntity, entityName))
 		.limit(1);
+
+	return entity;
 }
 
 export async function addEntity(
@@ -163,32 +165,19 @@ export async function addMultipleEntities(
 ) {
 	if (inputs.length === 0) return [];
 
-	const rows = await Promise.all(
-		inputs.map(async (input) => {
-			const entityData = await getEntityByHaId(input.haEntity);
+	let entityIds: number[] = [];
 
-			if (!entityData) {
-				throw new Error('Entity not found');
-			}
+	for (const { haEntity } of inputs) {
+		const entity = await findDeviceByEntityName(database, haEntity);
+		let entityId = null;
+		if (!entity) {
+			entityId = await addEntity(database, { haEntity });
+			if (!entityId) throw new Error('Entity creation failed');
+		} else {
+			entityId = entity.id;
+		}
+		entityIds.push(entityId);
+	}
 
-			const type = ALLOWED_ENTITY_TYPES.find(
-				(type) => type === entityData.entityType,
-			);
-
-			if (!type) throw new Error('Entity is not in allowed type list');
-
-			return {
-				name: entityData.friendlyName ?? entityData.entityId,
-				haEntity: entityData.entityId,
-				type,
-			};
-		}),
-	);
-
-	const entities = await database
-		.insert(entityTable)
-		.values(rows)
-		.returning({ id: entityTable.id });
-
-	return entities.map(({ id }) => id);
+	return entityIds;
 }
