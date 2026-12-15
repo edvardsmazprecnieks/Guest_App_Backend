@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { allow } from '../auth/rate-limit.ts';
 import { db } from '../db/db.ts';
-import { findUserIdByEmail } from './users.service.ts';
+import { findUserByEmail, findUserById } from './users.service.ts';
 import {
 	codeMac,
 	hashToken,
@@ -10,8 +10,9 @@ import {
 	newSessionToken,
 } from '../auth/crypto.ts';
 import { emailLoginCodes, sessions, usersTable } from '../db/schema.ts';
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { eq, lte, sql } from 'drizzle-orm';
 import { sendCode } from '../auth/mail.ts';
+import { verify } from 'argon2';
 
 export const resendCodeTimeMinutes = 2;
 export const resendCodeTimeMs = resendCodeTimeMinutes * 60 * 1000;
@@ -22,15 +23,22 @@ export const idleExpiryTimeMs = idleExpiryTimeMinutes * 60 * 1000;
 export const sessionExpiryTimeHours = 5;
 export const sessionExpiryTimeMs = sessionExpiryTimeHours * 60 * 60 * 1000;
 
-export async function startLogin(email: string, ip: string) {
+export async function startLogin(email: string, ip: string, password?: string) {
 	if (!(await allow(`send:ip:${ip}`, 20))) return null;
 
 	const challenge = randomUUID();
 	if (!(await allow(`send:email:${ip}`, 5))) return { challenge };
 
-	const userId = await findUserIdByEmail(db, email);
+	const user = await findUserByEmail(db, email);
 
-	if (!userId) return { challenge };
+	let passwordVerified = false;
+
+	if (user?.type === 'HOST' && user.passwordHash && password !== undefined) {
+		passwordVerified = await verify(user.passwordHash, password);
+	}
+
+	if (!user || (user.type === 'HOST' && !passwordVerified))
+		return { challenge };
 
 	const now = new Date();
 	const code = newCode();
@@ -38,6 +46,7 @@ export async function startLogin(email: string, ip: string) {
 		id: challenge,
 		email,
 		code: codeMac(challenge, code),
+		passwordVerified,
 		failedAttempts: 0,
 		resendAfter: new Date(now.getTime() + resendCodeTimeMs),
 		expiresAt: new Date(now.getTime() + codeExpiryTimeMs),
@@ -46,7 +55,7 @@ export async function startLogin(email: string, ip: string) {
 
 	const [issued] = await db
 		.insert(emailLoginCodes)
-		.values({ userId: userId, ...values })
+		.values({ userId: user.id, ...values })
 		.onConflictDoUpdate({
 			target: emailLoginCodes.userId,
 			set: values,
@@ -120,13 +129,9 @@ export async function verifyLogin(
 				.where(eq(emailLoginCodes.id, challengeId));
 		}
 
-		const [user] = await tx
-			.select({ id: usersTable.id, email: usersTable.email })
-			.from(usersTable)
-			.where(eq(usersTable.id, challenge.userId))
-			.limit(1);
+		const user = await findUserById(tx, challenge.userId);
 
-		if (!user) {
+		if (!user || (user.type === 'HOST' && !challenge.passwordVerified)) {
 			return { kind: 'invalid' } as const;
 		}
 

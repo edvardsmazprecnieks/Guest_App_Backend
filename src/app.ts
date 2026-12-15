@@ -9,7 +9,7 @@ import {
 	requireSameOrigin,
 } from './middleware/auth.middleware.ts';
 import cookieParser from 'cookie-parser';
-import { authRouter } from './routes/auth.routes.ts';
+import { authRouter } from './routes/auth.route.ts';
 
 const app: Express = express();
 

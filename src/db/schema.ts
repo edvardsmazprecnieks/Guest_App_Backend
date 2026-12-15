@@ -31,6 +31,7 @@ export const emailLoginCodes = pgTable('email_login_codes', {
 		.primaryKey(),
 	id: uuid().notNull().unique(),
 	code: text().notNull(),
+	passwordVerified: boolean(),
 	failedAttempts: integer().notNull().default(0),
 	resendAfter: timestamp({
 		withTimezone: true,

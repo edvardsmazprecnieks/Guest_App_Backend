@@ -13,13 +13,14 @@ import { revokeSession, touchSession } from '../services/session.service.ts';
 
 export const start: RequestHandler = async (req, res) => {
 	const email = req.body.email;
+	const password = req.body.password;
 
 	if (!email) {
 		res.status(400).json({ error: 'Enter an email address' });
 		return;
 	}
 
-	const result = await startLogin(email, req.ip ?? 'unknown');
+	const result = await startLogin(email, req.ip ?? 'unknown', password);
 
 	if (!result) {
 		res.status(429).json({ error: 'Try again later' });
