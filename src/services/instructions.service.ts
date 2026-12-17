@@ -38,3 +38,18 @@ export async function addInstructions(
 
 	return instructions.id;
 }
+
+export async function updateInstructions(
+	database: typeof db | DbTransaction,
+	input: AddInstructionsInput,
+	instructionsId: number,
+) {
+	await database
+		.update(instructionsTable)
+		.set({
+			instructions: input.instructions,
+			wifiName: input.wifiName,
+			wifiPassword: input.wifiPassword,
+		})
+		.where(eq(instructionsTable.id, instructionsId));
+}
