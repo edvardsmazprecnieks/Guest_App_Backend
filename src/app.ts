@@ -66,6 +66,8 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
 
 app.use(handleError);
 
-app.listen(3000, '127.0.0.1', () => {
+const host = process.env.HOST ?? '127.0.0.1';
+
+app.listen(3000, host, () => {
 	console.log('Server running at http://localhost:3000');
 });
