@@ -13,6 +13,7 @@ import cookieParser from 'cookie-parser';
 import { authRouter } from './routes/auth.route.ts';
 import guestRouter from './routes/guest.route.ts';
 import auditRouter from './routes/audit.route.ts';
+import { fileURLToPath } from 'node:url';
 
 const app: Express = express();
 
@@ -63,6 +64,20 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
 	console.error('Unhandled API error');
 	res.status(500).json({ error: 'Internal server error.' });
 };
+
+app.use('/api', (_req, res) => {
+	res.status(404).json({ error: 'API route not found.' });
+});
+
+const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
+const indexFile = fileURLToPath(
+	new URL('../public/index.html', import.meta.url),
+);
+
+app.use(express.static(publicDir));
+app.get('/{*path}', (_req, res) => {
+	res.sendFile(indexFile);
+});
 
 app.use(handleError);
 
