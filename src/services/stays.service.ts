@@ -1,14 +1,32 @@
 import { db, type DbTransaction } from '../db/db.ts';
-import { entityStayTable, staysTable } from '../db/schema.ts';
-import { asc, gte, sql, desc, count } from 'drizzle-orm';
+import {
+	entityStayTable,
+	instructionsTable,
+	staysTable,
+	usersTable,
+} from '../db/schema.ts';
+import {
+	asc,
+	gte,
+	sql,
+	desc,
+	count,
+	eq,
+	and,
+	ilike,
+	inArray,
+} from 'drizzle-orm';
 import { type CreateGuestInput, addOrFindGuest } from './users.service.ts';
 import {
 	addInstructions,
 	type AddInstructionsInput,
+	findInstructionsById,
+	updateInstructions,
 } from './instructions.service.ts';
 import {
 	addMultipleEntities,
 	type CreateEntityInput,
+	getEntitiesByStayId,
 } from './entities.service.ts';
 
 type AddStayInput = Pick<
@@ -25,31 +43,95 @@ export type CreateStayInput = CreateGuestInput & {
 
 export async function getFiveCurrentUpcomingStays() {
 	return db
-		.select()
+		.select({
+			id: staysTable.id,
+			guestName: usersTable.name,
+			stayFrom: staysTable.arrivalTime,
+			stayTo: staysTable.departureTime,
+		})
 		.from(staysTable)
+		.innerJoin(usersTable, eq(staysTable.userId, usersTable.id))
 		.where(gte(staysTable.departureTime, sql`(SELECT CURRENT_DATE)`))
 		.orderBy(asc(staysTable.arrivalTime), desc(staysTable.id))
 		.limit(5);
 }
 
-export async function getStaysPaginated(page: number) {
+export async function getStaysPaginated(
+	page: number,
+	{ search = '', date = '' }: { search?: string; date?: string } = {},
+) {
 	const pageSize = 5;
 	const offset = (page - 1) * pageSize;
 
+	const escapedSearch = search.replace(/[\\%_]/g, '\\$&');
+	const timezone = process.env.PROPERTY_TIME_ZONE;
+
+	const where = and(
+		search ? ilike(usersTable.name, `%${escapedSearch}%`) : undefined,
+		date
+			? sql`(
+				${staysTable.arrivalTime} <
+					((${date}::date + 1)::timestamp AT TIME ZONE ${timezone})
+				AND
+				${staysTable.departureTime} >=
+	      			(${date}::date::timestamp AT TIME ZONE ${timezone})
+			)`
+			: undefined,
+	);
+
 	const stays = db
-		.select()
+		.select({
+			id: staysTable.id,
+			guestName: usersTable.name,
+			stayFrom: staysTable.arrivalTime,
+			stayTo: staysTable.departureTime,
+		})
 		.from(staysTable)
+		.innerJoin(usersTable, eq(staysTable.userId, usersTable.id))
+		.where(where)
 		.orderBy(desc(staysTable.departureTime), desc(staysTable.id))
 		.limit(pageSize)
 		.offset(offset);
 
 	const [staysData, countDatabaseRows] = await Promise.all([
 		stays,
-		db.select({ total: count() }).from(staysTable),
+		db
+			.select({ total: count() })
+			.from(staysTable)
+			.innerJoin(usersTable, eq(staysTable.userId, usersTable.id))
+			.where(where),
 	]);
 
 	const pageCount = Math.ceil((countDatabaseRows[0]?.total ?? 0) / pageSize);
 	return { staysData, page, pageCount };
+}
+
+export async function getStayById(id: number) {
+	return db.transaction(async (tx) => {
+		const [stay] = await tx
+			.select({
+				userName: usersTable.name,
+				stayFrom: staysTable.arrivalTime,
+				stayTo: staysTable.departureTime,
+				userEmail: usersTable.email,
+				instructionsId: staysTable.instructionsId,
+			})
+			.from(staysTable)
+			.leftJoin(usersTable, eq(staysTable.userId, usersTable.id))
+			.where(eq(staysTable.id, id))
+			.limit(1);
+
+		if (!stay) return undefined;
+
+		const entities = (await getEntitiesByStayId(tx, Number(id))) ?? [];
+
+		const timezone = process.env.PROPERTY_TIME_ZONE ?? null;
+
+		const instructions =
+			(await findInstructionsById(Number(stay.instructionsId))) ?? [];
+
+		return { ...stay, entities, timezone, instructions };
+	});
 }
 
 export async function addStayToTable(
@@ -72,7 +154,31 @@ export async function addStayToTable(
 	return stay;
 }
 
-export async function assignEntitiesToStay(
+export async function updateTimesInStay(
+	database: typeof db | DbTransaction,
+	input: AddStayInput,
+	stayId: number,
+) {
+	await database
+		.update(staysTable)
+		.set({
+			arrivalTime: input.arrivalTime,
+			departureTime: input.departureTime,
+		})
+		.where(eq(staysTable.id, stayId));
+}
+
+export async function revokeAccess(
+	database: typeof db | DbTransaction,
+	stayId: number,
+) {
+	await database
+		.update(staysTable)
+		.set({ accessAllowed: false })
+		.where(eq(staysTable.id, stayId));
+}
+
+export async function assignMultipleEntitiesToStay(
 	database: typeof db | DbTransaction,
 	entityList: number[],
 	stayId: number,
@@ -84,6 +190,65 @@ export async function assignEntitiesToStay(
 	}));
 
 	await database.insert(entityStayTable).values(rows);
+}
+
+export async function removeMultipleEntitiesFromStay(
+	database: typeof db | DbTransaction,
+	entityIds: number[],
+	stayId: number,
+) {
+	await database
+		.delete(entityStayTable)
+		.where(
+			and(
+				eq(entityStayTable.stayId, stayId),
+				inArray(entityStayTable.entityId, entityIds),
+			),
+		);
+}
+
+export async function replaceEntitiesAssignedToStay(
+	stayId: number,
+	entityList: string[],
+) {
+	const receivedSet = new Set(entityList);
+
+	await db.transaction(async (tx) => {
+		const [stay] = await tx
+			.select({ id: staysTable.id })
+			.from(staysTable)
+			.where(eq(staysTable.id, stayId))
+			.for('update');
+
+		if (!stay) {
+			return undefined;
+		}
+
+		const currentEntities = await getEntitiesByStayId(tx, stay.id);
+
+		const currentSet = new Set(currentEntities.map((row) => row.entityId));
+
+		const toAdd = [...receivedSet].filter(
+			(entityId) => !currentSet.has(entityId),
+		);
+
+		const toRemove = currentEntities
+			.filter(({ entityId }) => !receivedSet.has(entityId))
+			.map(({ id }) => id);
+
+		if (toAdd.length > 0) {
+			const addedEntities = await addMultipleEntities(
+				tx,
+				toAdd.map((haEntity) => ({ haEntity })),
+			);
+
+			await assignMultipleEntitiesToStay(tx, addedEntities, stayId);
+		}
+
+		if (toRemove.length > 0) {
+			await removeMultipleEntitiesFromStay(tx, toRemove, stayId);
+		}
+	});
 }
 
 export async function createStay(input: CreateStayInput) {
@@ -130,8 +295,60 @@ export async function createStay(input: CreateStayInput) {
 			instructionsId,
 		);
 
-		await assignEntitiesToStay(tx, entityIds, stay.id);
+		await assignMultipleEntitiesToStay(tx, entityIds, stay.id);
 
 		return { guestInfo, stay, instructionsId };
+	});
+}
+
+export async function editStay(input: CreateStayInput, stayId: number) {
+	return db.transaction(async (tx) => {
+		if (!stayId) throw new Error('stayId is missing');
+
+		const currentStay = await getStayById(stayId);
+
+		if (!currentStay) throw new Error('Stay not found in database');
+
+		const instructionsFields = {
+			wifiName: input.wifiName,
+			wifiPassword: input.wifiPassword,
+			instructions: input.instructions,
+		};
+
+		const arrivalTime = new Date(input.arrivalTime);
+		const departureTime = new Date(input.departureTime);
+
+		if (input.entities !== undefined) {
+			await replaceEntitiesAssignedToStay(
+				stayId,
+				input.entities.map(({ haEntity }) => haEntity),
+			);
+		}
+
+		const instructionsChanged =
+			currentStay.instructions[0]?.instructions !==
+			instructionsFields.instructions;
+
+		if (currentStay.instructionsId === null) {
+			const instId = await addInstructions(tx, instructionsFields);
+			await tx
+				.update(staysTable)
+				.set({ instructionsId: instId })
+				.where(eq(staysTable.id, stayId));
+		} else if (instructionsChanged) {
+			await updateInstructions(
+				tx,
+				instructionsFields,
+				currentStay.instructionsId,
+			);
+		}
+
+		const timeChanged =
+			currentStay.stayFrom !== new Date(input.arrivalTime) ||
+			currentStay.stayTo !== new Date(input.departureTime);
+
+		if (timeChanged) {
+			await updateTimesInStay(tx, { arrivalTime, departureTime }, stayId);
+		}
 	});
 }
