@@ -28,7 +28,9 @@ export const codeMac = (id: string, code: string) =>
 		.toString('hex');
 
 export function matchesCode(id: string, code: string, stored: string) {
-	if (!/^[0-9a-f](64)$/.test(stored)) return false;
+	if (!/^[0-9a-f]{64}$/.test(stored) || stored.length !== 64) {
+		return false;
+	}
 	return timingSafeEqual(
 		createHmac('sha256', otpSecret).update(`otp\0${id}:${code}`).digest(),
 		Buffer.from(stored, 'hex'),

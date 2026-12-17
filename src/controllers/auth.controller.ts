@@ -39,7 +39,7 @@ export const verify: RequestHandler = async (req, res) => {
 	}
 
 	const result = await verifyLogin(
-		data.challengeId,
+		data.challenge,
 		data.code,
 		req.ip ?? 'unknown',
 		readSessionToken(req),

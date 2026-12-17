@@ -127,6 +127,8 @@ export async function verifyLogin(
 					failedAttempts: sql`${emailLoginCodes.failedAttempts} + 1`,
 				})
 				.where(eq(emailLoginCodes.id, challengeId));
+
+			return { kind: 'invalid' } as const;
 		}
 
 		const user = await findUserById(tx, challenge.userId);
