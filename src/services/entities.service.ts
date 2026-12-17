@@ -1,7 +1,7 @@
 import { haConfig } from '../config/homeassistant.ts';
 import { db, type DbTransaction } from '../db/db.ts';
-import { entityTable } from '../db/schema.ts';
-import { eq } from 'drizzle-orm';
+import { entityStayTable, entityTable } from '../db/schema.ts';
+import { and, eq, getTableColumns } from 'drizzle-orm';
 
 const ALLOWED_ENTITY_TYPES = ['light'] as const;
 
@@ -129,6 +129,25 @@ export async function findDeviceByEntityName(
 		.limit(1);
 
 	return entity;
+}
+
+export async function getEntitiesByStayId(
+	database: typeof db | DbTransaction,
+	stayId: number,
+) {
+	return await database
+		.select({
+			id: entityTable.id,
+			friendlyName: entityTable.name,
+			entityId: entityTable.haEntity,
+			type: entityTable.type,
+		})
+		.from(entityTable)
+		.innerJoin(
+			entityStayTable,
+			eq(entityTable.id, entityStayTable.entityId),
+		)
+		.where(eq(entityStayTable.stayId, stayId));
 }
 
 export async function addEntity(
