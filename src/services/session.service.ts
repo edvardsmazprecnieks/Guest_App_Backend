@@ -14,7 +14,11 @@ function liveSession(token: string) {
 
 export async function getSessionUser(token: string) {
 	const [user] = await db
-		.select({ id: usersTable.id, email: usersTable.email })
+		.select({
+			id: usersTable.id,
+			email: usersTable.email,
+			name: usersTable.name,
+		})
 		.from(sessions)
 		.innerJoin(usersTable, eq(usersTable.id, sessions.userId))
 		.where(liveSession(token))
