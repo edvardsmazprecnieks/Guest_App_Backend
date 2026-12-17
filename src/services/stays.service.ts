@@ -351,27 +351,38 @@ export async function editStay(input: CreateStayInput, stayId: number) {
 	});
 }
 
+export async function getActiveStayIdByUserId(
+	database: typeof db | DbTransaction,
+	userId: number,
+) {
+	const [stay] = await database
+		.select({ id: staysTable.id })
+		.from(staysTable)
+		.where(
+			and(
+				eq(staysTable.userId, userId),
+				eq(staysTable.accessAllowed, true),
+				lte(staysTable.arrivalTime, sql`now()`),
+				gt(staysTable.departureTime, sql`now()`),
+			),
+		)
+		.limit(1);
+
+	if (!stay) return undefined;
+
+	return stay.id;
+}
+
 export async function getActiveStayByUserId(userId: number) {
 	return db.transaction(async (tx) => {
-		const [stay] = await tx
-			.select({ id: staysTable.id })
-			.from(staysTable)
-			.where(
-				and(
-					eq(staysTable.userId, userId),
-					eq(staysTable.accessAllowed, true),
-					lte(staysTable.arrivalTime, sql`now()`),
-					gt(staysTable.departureTime, sql`now()`),
-				),
-			)
-			.limit(1);
+		const stayId = await getActiveStayIdByUserId(tx, userId);
 
-		if (!stay) return undefined;
+		if (!stayId) return undefined;
 
-		const entities = (await getStatesByStayId(tx, Number(stay.id))) ?? [];
+		const entities = (await getStatesByStayId(tx, Number(stayId))) ?? [];
 
 		const timezone = process.env.PROPERTY_TIME_ZONE ?? null;
 
-		return { ...stay, entities, timezone };
+		return { stayId, entities, timezone };
 	});
 }
