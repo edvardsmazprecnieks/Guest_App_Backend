@@ -10,6 +10,7 @@ import {
 } from './middleware/auth.middleware.ts';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './routes/auth.route.ts';
+import guestRouter from './routes/guest.route.ts';
 
 const app: Express = express();
 
@@ -35,6 +36,7 @@ app.use('/api/states', entitiesRouter);
 app.use('/api/stays', stayRouter);
 app.use('/api/instructions', instructionsRouter);
 app.use('/api/auth', authRouter);
+app.use('/api/guest', guestRouter);
 
 app.get('/api/private', noStore, requireAuth, (_req, res) => {
 	res.json({ user: res.locals.user });

@@ -150,6 +150,24 @@ export async function getEntitiesByStayId(
 		.where(eq(entityStayTable.stayId, stayId));
 }
 
+export async function getStatesByStayId(
+	database: typeof db | DbTransaction,
+	stayId: number,
+) {
+	const stayEntities = await getEntitiesByStayId(database, stayId);
+	if (!stayEntities || stayEntities.length === 0) return [];
+
+	const haStates = await getAllowedEntities();
+	const stateByEntityId = new Map(
+		haStates.map((state) => [state.entityId, state]),
+	);
+
+	return stayEntities.map((entity) => ({
+		...entity,
+		state: stateByEntityId.get(entity.entityId) ?? null,
+	}));
+}
+
 export async function addEntity(
 	database: typeof db | DbTransaction,
 	input: CreateEntityInput,

@@ -3,6 +3,7 @@ import {
 	createStay,
 	type CreateStayInput,
 	editStay,
+	getActiveStayByUserId,
 	getFiveCurrentUpcomingStays,
 	getStayById,
 	getStaysPaginated,
@@ -100,6 +101,20 @@ export async function replaceEntitiesInStay(req: Request, res: Response) {
 		await replaceEntitiesAssignedToStay(stayId, entities);
 
 		res.status(204).end();
+	} catch (error) {
+		res.status(502).json({ error: (error as Error).message });
+	}
+}
+
+export async function getActiveStayController(req: Request, res: Response) {
+	try {
+		const userId = Number(req.params.userId);
+		const stay = await getActiveStayByUserId(userId);
+
+		if (!stay) {
+			res.status(403).json({ error: 'No active stay' });
+		}
+		res.status(200).json(stay);
 	} catch (error) {
 		res.status(502).json({ error: (error as Error).message });
 	}

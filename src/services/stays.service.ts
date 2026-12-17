@@ -1,10 +1,5 @@
 import { db, type DbTransaction } from '../db/db.ts';
-import {
-	entityStayTable,
-	instructionsTable,
-	staysTable,
-	usersTable,
-} from '../db/schema.ts';
+import { entityStayTable, staysTable, usersTable } from '../db/schema.ts';
 import {
 	asc,
 	gte,
@@ -15,6 +10,8 @@ import {
 	and,
 	ilike,
 	inArray,
+	gt,
+	lte,
 } from 'drizzle-orm';
 import { type CreateGuestInput, addOrFindGuest } from './users.service.ts';
 import {
@@ -27,6 +24,7 @@ import {
 	addMultipleEntities,
 	type CreateEntityInput,
 	getEntitiesByStayId,
+	getStatesByStayId,
 } from './entities.service.ts';
 
 type AddStayInput = Pick<
@@ -350,5 +348,30 @@ export async function editStay(input: CreateStayInput, stayId: number) {
 		if (timeChanged) {
 			await updateTimesInStay(tx, { arrivalTime, departureTime }, stayId);
 		}
+	});
+}
+
+export async function getActiveStayByUserId(userId: number) {
+	return db.transaction(async (tx) => {
+		const [stay] = await tx
+			.select({ id: staysTable.id })
+			.from(staysTable)
+			.where(
+				and(
+					eq(staysTable.userId, userId),
+					eq(staysTable.accessAllowed, true),
+					lte(staysTable.arrivalTime, sql`now()`),
+					gt(staysTable.departureTime, sql`now()`),
+				),
+			)
+			.limit(1);
+
+		if (!stay) return undefined;
+
+		const entities = (await getStatesByStayId(tx, Number(stay.id))) ?? [];
+
+		const timezone = process.env.PROPERTY_TIME_ZONE ?? null;
+
+		return { ...stay, entities, timezone };
 	});
 }
