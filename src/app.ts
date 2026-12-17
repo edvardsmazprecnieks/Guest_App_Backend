@@ -12,6 +12,7 @@ import {
 import cookieParser from 'cookie-parser';
 import { authRouter } from './routes/auth.route.ts';
 import guestRouter from './routes/guest.route.ts';
+import auditRouter from './routes/audit.route.ts';
 
 const app: Express = express();
 
@@ -38,6 +39,7 @@ app.use('/api/stays', requireRole('HOST'), stayRouter);
 app.use('/api/instructions', instructionsRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/guest', requireRole('GUEST'), guestRouter);
+app.use('/api/audit', requireRole('HOST'), auditRouter);
 
 app.get('/api/private', noStore, requireAuth, (_req, res) => {
 	res.json({ user: res.locals.user });
