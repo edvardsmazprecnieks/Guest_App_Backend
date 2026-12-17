@@ -24,7 +24,7 @@ if (!appOrigin) {
 app.use(
 	cors({
 		origin: appOrigin,
-		//	credentials: true,
+		credentials: true,
 	}),
 );
 
