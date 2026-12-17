@@ -40,3 +40,23 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
 	res.locals.user = user;
 	next();
 };
+
+export const requireRole =
+	(type: 'HOST' | 'GUEST'): RequestHandler =>
+	async (req, res, next) => {
+		const token = readSessionToken(req);
+		const user = token ? await getSessionUser(token) : null;
+
+		if (!user) {
+			res.sendStatus(401);
+			return;
+		}
+
+		if (user.type !== type) {
+			res.sendStatus(403);
+			return;
+		}
+
+		res.locals.user = user;
+		next();
+	};

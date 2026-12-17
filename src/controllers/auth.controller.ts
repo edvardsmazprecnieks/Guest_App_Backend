@@ -60,7 +60,8 @@ export const verify: RequestHandler = async (req, res) => {
 		path: '/',
 		maxAge: sessionExpiryTimeMs,
 	});
-	res.json({ user: result.user });
+	const { id, email, name, type } = result.user;
+	res.json({ user: { id, email, name, type } });
 };
 
 export const me: RequestHandler = (_req, res) => {

@@ -6,6 +6,7 @@ import instructionsRouter from './routes/instructions.route.ts';
 import {
 	noStore,
 	requireAuth,
+	requireRole,
 	requireSameOrigin,
 } from './middleware/auth.middleware.ts';
 import cookieParser from 'cookie-parser';
@@ -32,11 +33,11 @@ app.use(
 app.use('/api', requireSameOrigin);
 app.use('/api', express.json({ limit: '8kb' }), cookieParser());
 
-app.use('/api/states', entitiesRouter);
-app.use('/api/stays', stayRouter);
+app.use('/api/states', requireAuth, entitiesRouter);
+app.use('/api/stays', requireRole('HOST'), stayRouter);
 app.use('/api/instructions', instructionsRouter);
 app.use('/api/auth', authRouter);
-app.use('/api/guest', guestRouter);
+app.use('/api/guest', requireRole('GUEST'), guestRouter);
 
 app.get('/api/private', noStore, requireAuth, (_req, res) => {
 	res.json({ user: res.locals.user });

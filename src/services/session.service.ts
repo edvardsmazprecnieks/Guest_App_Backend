@@ -18,6 +18,7 @@ export async function getSessionUser(token: string) {
 			id: usersTable.id,
 			email: usersTable.email,
 			name: usersTable.name,
+			type: usersTable.type,
 		})
 		.from(sessions)
 		.innerJoin(usersTable, eq(usersTable.id, sessions.userId))
