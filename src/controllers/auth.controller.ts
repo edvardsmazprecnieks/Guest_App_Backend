@@ -10,6 +10,8 @@ import {
 	secure,
 } from '../middleware/auth.middleware.ts';
 import { revokeSession, touchSession } from '../services/session.service.ts';
+import { createHostAccount, hostExists } from '../services/users.service.ts';
+import { allow } from '../auth/rate-limit.ts';
 
 export const start: RequestHandler = async (req, res) => {
 	const email = req.body.email;
@@ -83,4 +85,35 @@ export const logout: RequestHandler = async (req, res) => {
 		path: '/',
 	});
 	res.sendStatus(204);
+};
+
+export const hostSetupStatus: RequestHandler = async (_req, res) => {
+	res.json({ needed: !(await hostExists()) });
+};
+
+export const hostSetup: RequestHandler = async (req, res) => {
+	if (!(await allow(`setup:ip:${req.ip ?? 'unknown'}`, 5))) {
+		res.status(429).json({ error: 'Try again later' });
+		return;
+	}
+
+	const name = String(req.body?.name ?? '').trim();
+	const email = String(req.body?.email ?? '')
+		.trim()
+		.toLowerCase();
+	const password = String(req.body?.password ?? '');
+
+	if (!name || !email.includes('@') || password.length < 12) {
+		res.status(400).json({
+			error: 'Enter a name, a valid email and a password of 12+ characters',
+		});
+		return;
+	}
+
+	if (!(await createHostAccount(name, email, password))) {
+		res.status(409).json({ error: 'Host already exists' });
+		return;
+	}
+
+	res.sendStatus(201);
 };

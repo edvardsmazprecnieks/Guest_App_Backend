@@ -1,6 +1,7 @@
 import { db, type DbTransaction } from '../db/db.ts';
 import { usersTable } from '../db/schema.ts';
 import { and, eq } from 'drizzle-orm';
+import { hash } from 'argon2';
 
 export type CreateGuestInput = Pick<
 	typeof usersTable.$inferInsert,
@@ -84,4 +85,33 @@ export async function addOrFindGuest(
 	}
 
 	return { guestId: guestId, guestExisted: guestExisted };
+}
+
+export async function hostExists() {
+	const [host] = await db
+		.select({ id: usersTable.id })
+		.from(usersTable)
+		.where(eq(usersTable.type, 'HOST'))
+		.limit(1);
+	return host !== undefined;
+}
+
+export async function createHostAccount(
+	name: string,
+	email: string,
+	password: string,
+) {
+	const passwordHash = await hash(password);
+
+	return db.transaction(async (tx) => {
+		if (await hostExists()) return false;
+
+		const [createdHost] = await tx
+			.insert(usersTable)
+			.values({ name, email, passwordHash, type: 'HOST' })
+			.onConflictDoNothing({ target: usersTable.email })
+			.returning({ id: usersTable.id });
+
+		return createdHost !== undefined;
+	});
 }
